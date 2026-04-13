@@ -11,6 +11,7 @@ dependencies = [
     "rich",
     "pydantic",
     "pywin32; sys_platform == 'win32'",
+    "bcrypt",
 ]
 
 [project.optional-dependencies]
