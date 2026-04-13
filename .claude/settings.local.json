@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv:*)",
+      "Bash(export KP_VAULT_PATH=\"/d/programProject/workproject/key_manager/vault\")",
+      "Bash(export KP_MASTER_PASSWORD=\"test123\")"
+    ]
+  }
+}
