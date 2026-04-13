@@ -4,6 +4,10 @@ AES-256 加密模块
 """
 
 import base64
+import secrets
+import os
+import json
+from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
@@ -24,49 +28,73 @@ class Encryptor:
     AES-256 加密器类
     使用 Fernet（基于 AES-256）进行加密和解密
     """
-    
-    # 固定的 salt（实际应用中应该安全存储）
-    # 这是一个 16 字节的固定 salt
-    _FIXED_SALT = b'key_manager_salt_16'  # 正好 16 字节
-    
-    def __init__(self, master_password: str):
+
+    _SALT_FILE = ".key_salt"
+
+    def __init__(self, master_password: str, vault_path: str = None):
         """
         初始化加密器
-        
+
         Args:
             master_password: 主密码，用于派生加密密钥
-            
+            vault_path: vault 路径，用于存储盐值
+
         Raises:
             ValueError: 主密码为空时抛出
         """
         if not master_password:
             raise ValueError("主密码不能为空")
-        
+
+        self._vault_path = vault_path or os.environ.get("KP_VAULT_PATH", "")
+        self._salt = self._load_or_create_salt()
         self._key = self._derive_key(master_password)
         self._fernet = Fernet(self._key)
-    
+
+    def _get_salt_path(self) -> Path:
+        """获取盐值文件路径"""
+        if self._vault_path:
+            return Path(self._vault_path) / self._SALT_FILE
+        return Path.home() / ".key_manager" / self._SALT_FILE
+
+    def _load_or_create_salt(self) -> bytes:
+        """加载或创建随机盐值"""
+        salt_path = self._get_salt_path()
+
+        if salt_path.exists():
+            try:
+                with open(salt_path, 'rb') as f:
+                    return f.read()
+            except Exception:
+                pass
+
+        salt_dir = salt_path.parent
+        salt_dir.mkdir(parents=True, exist_ok=True)
+
+        salt = secrets.token_bytes(16)
+        with open(salt_path, 'wb') as f:
+            f.write(salt)
+
+        return salt
+
     def _derive_key(self, password: str) -> bytes:
         """
         使用 PBKDF2HMAC 从密码派生密钥
-        
+
         Args:
             password: 原始密码字符串
-            
+
         Returns:
             派生出的密钥（经过 base64 URL 安全编码）
         """
-        # 创建 PBKDF2HMAC 实例
         kdf = PBKDF2HMAC(
             algorithm=hashes.SHA256(),
-            length=32,  # Fernet 需要 32 字节的密钥
-            salt=self._FIXED_SALT,
-            iterations=100000,  # 迭代次数，增加安全性
+            length=32,
+            salt=self._salt,
+            iterations=100000,
         )
-        
-        # 从密码派生密钥
+
         key = kdf.derive(password.encode('utf-8'))
-        
-        # Fernet 需要使用 base64 URL 安全编码的密钥
+
         return base64.urlsafe_b64encode(key)
     
     def encrypt(self, plaintext: str) -> str:
